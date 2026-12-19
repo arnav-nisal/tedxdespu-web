@@ -1,99 +1,151 @@
-import { useState, useRef, useEffect, useCallback } from 'react';
-import { motion, useScroll, useTransform, useSpring, AnimatePresence } from 'framer-motion';
+import { useState, useRef, useEffect, useLayoutEffect, useCallback } from 'react';
+import {
+  motion,
+  useMotionValue,
+  useTransform,
+  useSpring,
+  AnimatePresence,
+} from 'framer-motion';
 import { Menu, X } from 'lucide-react';
 
-const navLinks = [
+const NAV_LINKS = [
   { name: 'Home', href: '#hero' },
   { name: 'About', href: '#about' },
   { name: 'Committee', href: '#committee' },
 ];
 
-export default function Header({ heroSlotRef }) {
+const SCROLL_SPRING = { stiffness: 180, damping: 24, mass: 0.1 };
+const MENU_TRANSITION = { duration: 0.25, ease: [0.16, 1, 0.3, 1] };
+
+export default function Header({ heroSlotRef, scrollY }) {
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+  const [isScrolled, setIsScrolled] = useState(
+    () => typeof window !== 'undefined' && window.scrollY > 80
+  );
   const headerSlotRef = useRef(null);
   const logoRef = useRef(null);
+  const rafRef = useRef(null);
 
-  const { scrollY } = useScroll();
+  const heroX = useMotionValue(0);
+  const heroY = useMotionValue(0);
+  const heroScale = useMotionValue(2.6);
+
   const scrollProgress = useTransform(scrollY, [0, 140], [0, 1], { clamp: true });
-  const smoothProgress = useSpring(scrollProgress, { stiffness: 180, damping: 24, mass: 0.1 });
-
-  const [heroTransform, setHeroTransform] = useState({ x: 0, y: 0, scale: 2.6 });
+  const smoothProgress = useSpring(scrollProgress, SCROLL_SPRING);
 
   const computeTransform = useCallback(() => {
-    if (heroSlotRef?.current && headerSlotRef?.current) {
-      const heroRect = heroSlotRef.current.getBoundingClientRect();
-      const headerRect = headerSlotRef.current.getBoundingClientRect();
-      const heroCenterX = heroRect.left + heroRect.width / 2;
-      const heroCenterY = heroRect.top + window.scrollY + heroRect.height / 2;
-      const logoWidth = logoRef.current ? logoRef.current.offsetWidth : 150;
-      const headerCenterX = headerRect.left + logoWidth / 2;
-      const headerCenterY = headerRect.top + headerRect.height / 2;
-      const deltaX = heroCenterX - headerCenterX;
-      const deltaY = heroCenterY - headerCenterY;
-      const width = window.innerWidth;
-      let scale = 2.8;
-      if (width < 640) {
-        scale = 1.8;
-      } else if (width < 1024) {
-        scale = 2.3;
-      }
-      setHeroTransform({ x: deltaX, y: deltaY, scale });
-    }
-  }, [heroSlotRef]);
+    const heroEl = heroSlotRef?.current;
+    const headerEl = headerSlotRef?.current;
+    if (!heroEl || !headerEl) return;
+
+    const heroRect = heroEl.getBoundingClientRect();
+    const headerRect = headerEl.getBoundingClientRect();
+    const logoWidth = logoRef.current ? logoRef.current.offsetWidth : 150;
+
+    const heroCenterX = heroRect.left + heroRect.width / 2;
+    const heroCenterY = heroRect.top + window.scrollY + heroRect.height / 2;
+    const headerCenterX = headerRect.left + logoWidth / 2;
+    const headerCenterY = headerRect.top + headerRect.height / 2;
+
+    const width = window.innerWidth;
+    const scale = width < 640 ? 1.8 : width < 1024 ? 2.3 : 2.8;
+
+    heroX.set(heroCenterX - headerCenterX);
+    heroY.set(heroCenterY - headerCenterY);
+    heroScale.set(scale);
+  }, [heroSlotRef, heroX, heroY, heroScale]);
+
+  const scheduleCompute = useCallback(() => {
+    if (rafRef.current !== null) return;
+    rafRef.current = window.requestAnimationFrame(() => {
+      rafRef.current = null;
+      computeTransform();
+    });
+  }, [computeTransform]);
+
+  useLayoutEffect(() => {
+    computeTransform();
+  }, [computeTransform]);
 
   useEffect(() => {
-    computeTransform();
-    window.addEventListener('resize', computeTransform, { passive: true });
-    window.addEventListener('orientationchange', computeTransform, { passive: true });
-    const t1 = setTimeout(computeTransform, 100);
-    const t2 = setTimeout(computeTransform, 500);
-    let observer = null;
-    if (heroSlotRef?.current && headerSlotRef?.current) {
-      observer = new ResizeObserver(() => computeTransform());
+    let active = true;
+    const handleFontsReady = () => {
+      if (active) scheduleCompute();
+    };
+
+    window.addEventListener('resize', scheduleCompute, { passive: true });
+    window.addEventListener('orientationchange', scheduleCompute, { passive: true });
+    document.fonts?.ready?.then(handleFontsReady);
+
+    const observer =
+      heroSlotRef?.current && headerSlotRef?.current
+        ? new ResizeObserver(scheduleCompute)
+        : null;
+    if (observer) {
       observer.observe(heroSlotRef.current);
       observer.observe(headerSlotRef.current);
     }
-    return () => {
-      window.removeEventListener('resize', computeTransform);
-      window.removeEventListener('orientationchange', computeTransform);
-      clearTimeout(t1);
-      clearTimeout(t2);
-      if (observer) observer.disconnect();
-    };
-  }, [computeTransform, heroSlotRef]);
 
-  const [isScrolled, setIsScrolled] = useState(false);
+    return () => {
+      active = false;
+      window.removeEventListener('resize', scheduleCompute);
+      window.removeEventListener('orientationchange', scheduleCompute);
+      observer?.disconnect();
+      if (rafRef.current !== null) {
+        window.cancelAnimationFrame(rafRef.current);
+        rafRef.current = null;
+      }
+    };
+  }, [heroSlotRef, scheduleCompute]);
 
   useEffect(() => {
     setIsScrolled(window.scrollY > 80);
-    const unsubscribe = scrollY.on('change', (latest) => {
-      setIsScrolled(latest > 80);
+    return scrollY.on('change', (latest) => {
+      const next = latest > 80;
+      setIsScrolled((prev) => (prev === next ? prev : next));
     });
-    return () => unsubscribe();
   }, [scrollY]);
 
-  const handleLogoClick = (e) => {
-    if (isScrolled) {
-      e.preventDefault();
-      window.scrollTo({ top: 0, behavior: 'smooth' });
-      setMobileMenuOpen(false);
-    }
-  };
+  useEffect(() => {
+    if (!mobileMenuOpen) return;
+    const handleKeyDown = (e) => {
+      if (e.key === 'Escape') setMobileMenuOpen(false);
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [mobileMenuOpen]);
 
-  const x = useTransform(smoothProgress, (v) => (1 - v) * heroTransform.x);
-  const y = useTransform(smoothProgress, (v) => (1 - v) * heroTransform.y);
-  const scale = useTransform(smoothProgress, (v) => 1 + (1 - v) * (heroTransform.scale - 1));
+  const handleLogoClick = useCallback(
+    (e) => {
+      if (isScrolled) {
+        e.preventDefault();
+        window.scrollTo({ top: 0, behavior: 'smooth' });
+        setMobileMenuOpen(false);
+      }
+    },
+    [isScrolled]
+  );
+
+  const x = useTransform([smoothProgress, heroX], ([v, tx]) => (1 - v) * tx);
+  const y = useTransform([smoothProgress, heroY], ([v, ty]) => (1 - v) * ty);
+  const scale = useTransform(
+    [smoothProgress, heroScale],
+    ([v, s]) => 1 + (1 - v) * (s - 1)
+  );
   const bgOpacity = useTransform(smoothProgress, [0.1, 0.8], [0, 1]);
+  const bgVisibility = useTransform(bgOpacity, (v) => (v > 0.01 ? 'visible' : 'hidden'));
   const borderOpacity = useTransform(smoothProgress, [0.2, 0.8], [0, 1]);
 
   return (
     <>
       <header className="fixed inset-x-0 top-0 z-50 py-3 pointer-events-none">
         <motion.div
-          style={{ opacity: bgOpacity }}
-          className="absolute inset-0 bg-[#050505]/80 backdrop-blur-xl shadow-[0_4px_30px_rgba(0,0,0,0.5)] transition-shadow"
+          aria-hidden="true"
+          style={{ opacity: bgOpacity, visibility: bgVisibility }}
+          className="absolute inset-0 bg-[#050505]/80 backdrop-blur-xl shadow-[0_4px_30px_rgba(0,0,0,0.5)]"
         />
         <motion.div
+          aria-hidden="true"
           style={{ opacity: borderOpacity }}
           className="absolute inset-x-0 bottom-0 h-[1px] bg-gradient-to-r from-transparent via-white/15 to-transparent"
         />
@@ -112,7 +164,7 @@ export default function Header({ heroSlotRef }) {
                 transformOrigin: 'center center',
                 willChange: 'transform',
               }}
-              className={`relative inline-flex items-center gap-1 select-none transform-gpu ${
+              className={`relative inline-flex items-center gap-1 select-none ${
                 isScrolled ? 'group cursor-pointer' : ''
               }`}
             >
@@ -122,10 +174,10 @@ export default function Header({ heroSlotRef }) {
                   target={isScrolled ? undefined : '_blank'}
                   rel={isScrolled ? undefined : 'noopener noreferrer'}
                   onClick={handleLogoClick}
-                  className={`text-[#E62B1E] drop-shadow-[0_0_20px_rgba(230,43,30,0.85)] transition-all duration-300 focus:outline-none cursor-pointer ${
+                  className={`text-[#E62B1E] tedx-glow transition-[color,text-shadow] duration-300 focus:outline-none cursor-pointer ${
                     isScrolled
-                      ? 'group-hover:drop-shadow-[0_0_30px_rgba(230,43,30,1)] group-hover:brightness-110'
-                      : 'hover:drop-shadow-[0_0_30px_rgba(230,43,30,1)] hover:brightness-125'
+                      ? 'group-hover:text-[#ff3b2e] group-hover:tedx-glow-hover'
+                      : 'hover:text-[#ff4538] hover:tedx-glow-hover'
                   }`}
                   title={isScrolled ? 'TEDxDESPU - Home' : 'TEDx'}
                 >
@@ -136,10 +188,10 @@ export default function Header({ heroSlotRef }) {
                   target={isScrolled ? undefined : '_blank'}
                   rel={isScrolled ? undefined : 'noopener noreferrer'}
                   onClick={handleLogoClick}
-                  className={`text-white tracking-tight ml-0.5 drop-shadow-[0_0_12px_rgba(255,255,255,0.15)] transition-all duration-300 focus:outline-none cursor-pointer ${
+                  className={`text-white tracking-tight ml-0.5 despu-glow transition-[color,text-shadow] duration-300 focus:outline-none cursor-pointer ${
                     isScrolled
-                      ? 'group-hover:text-gray-100 group-hover:drop-shadow-[0_0_18px_rgba(255,255,255,0.6)]'
-                      : 'hover:text-gray-100 hover:drop-shadow-[0_0_18px_rgba(255,255,255,0.7)]'
+                      ? 'group-hover:text-gray-100 group-hover:despu-glow-hover'
+                      : 'hover:text-gray-100 hover:despu-glow-hover'
                   }`}
                   title={isScrolled ? 'TEDxDESPU - Home' : 'DES Pune University'}
                 >
@@ -149,12 +201,12 @@ export default function Header({ heroSlotRef }) {
             </motion.div>
           </div>
 
-          <nav className="hidden md:flex items-center gap-8 relative z-20">
-            {navLinks.map((link) => (
+          <nav className="hidden md:flex items-center gap-8 relative z-20" aria-label="Main navigation">
+            {NAV_LINKS.map((link) => (
               <a
                 key={link.name}
                 href={link.href}
-                className="text-sm font-medium text-gray-300 hover:text-white transition-colors duration-300 hover:drop-shadow-[0_0_8px_rgba(255,255,255,0.5)]"
+                className="text-sm font-medium text-gray-300 hover:text-white transition-[color,text-shadow] duration-300 hover:[text-shadow:0_0_8px_rgba(255,255,255,0.5)]"
               >
                 {link.name}
               </a>
@@ -162,9 +214,11 @@ export default function Header({ heroSlotRef }) {
           </nav>
 
           <button
-            className="md:hidden relative z-20 p-2 -mr-2 text-gray-300 hover:text-white active:scale-95 transition-all duration-300 rounded-lg hover:bg-white/5"
-            onClick={() => setMobileMenuOpen(!mobileMenuOpen)}
+            type="button"
+            className="md:hidden relative z-20 p-2 -mr-2 text-gray-300 hover:text-white active:scale-95 transition-[color,background-color,transform] duration-200 rounded-lg hover:bg-white/5"
+            onClick={() => setMobileMenuOpen((prev) => !prev)}
             aria-label="Toggle mobile menu"
+            aria-expanded={mobileMenuOpen}
           >
             {mobileMenuOpen ? <X className="h-6 w-6" /> : <Menu className="h-6 w-6" />}
           </button>
@@ -177,11 +231,12 @@ export default function Header({ heroSlotRef }) {
             initial={{ opacity: 0, y: -16 }}
             animate={{ opacity: 1, y: 0 }}
             exit={{ opacity: 0, y: -16 }}
-            transition={{ duration: 0.3, ease: [0.16, 1, 0.3, 1] }}
-            className="fixed inset-x-0 top-[60px] z-40 md:hidden bg-[#050505]/95 backdrop-blur-2xl border-b border-white/10 px-6 py-8 shadow-2xl transform-gpu"
+            transition={MENU_TRANSITION}
+            style={{ willChange: 'transform, opacity' }}
+            className="fixed inset-x-0 top-[60px] z-40 md:hidden bg-[#050505]/95 backdrop-blur-2xl border-b border-white/10 px-6 py-8 shadow-2xl"
           >
-            <nav className="flex flex-col gap-6">
-              {navLinks.map((link) => (
+            <nav className="flex flex-col gap-6" aria-label="Mobile navigation">
+              {NAV_LINKS.map((link) => (
                 <a
                   key={link.name}
                   href={link.href}
