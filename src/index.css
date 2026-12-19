@@ -1,0 +1,34 @@
+@import "tailwindcss";
+
+@theme {
+  --font-sans: "Inter", ui-sans-serif, system-ui, sans-serif;
+}
+
+@layer utilities {
+  .mask-horizontal-fade {
+    -webkit-mask-image: linear-gradient(90deg, transparent, #000 5%, #000 95%, transparent);
+    mask-image: linear-gradient(90deg, transparent, #000 5%, #000 95%, transparent);
+  }
+
+  .mask-none {
+    -webkit-mask-image: none;
+    mask-image: none;
+  }
+}
+
+:root {
+  color-scheme: dark;
+}
+
+html {
+  background-color: #050505;
+  color: #fff;
+  scroll-behavior: smooth;
+}
+
+body {
+  background-color: #050505;
+  color: #fff;
+  margin: 0;
+  padding: 0;
+}
