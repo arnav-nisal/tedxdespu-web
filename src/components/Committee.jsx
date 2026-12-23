@@ -1,15 +1,17 @@
-import { useState } from 'react';
-import { motion, AnimatePresence } from 'framer-motion';
+import { useRef, useState } from 'react';
+import { motion, AnimatePresence, useScroll, useTransform } from 'framer-motion';
 
 const EASE = [0.16, 1, 0.3, 1];
-const TAB_SPRING = { type: 'spring', stiffness: 380, damping: 32, mass: 0.7 };
+const TAB_SPRING = { type: 'spring', stiffness: 400, damping: 32, mass: 0.7 };
 const HEADING_VIEWPORT = { once: true, amount: 0.2 };
-const HEADING_INITIAL = { opacity: 0, y: 20 };
+const HEADING_INITIAL = { opacity: 0, y: 22 };
 const HEADING_VIEW = { opacity: 1, y: 0 };
-const PANEL_INITIAL = { opacity: 0, y: 8, scale: 0.985 };
+const PANEL_INITIAL = { opacity: 0, y: 14, scale: 0.985 };
 const PANEL_ANIMATE = { opacity: 1, y: 0, scale: 1 };
-const PANEL_EXIT = { opacity: 0, y: -8, scale: 0.985 };
-const PANEL_TRANSITION = { duration: 0.2, ease: EASE };
+const PANEL_EXIT = { opacity: 0, y: -12, scale: 0.985 };
+const PANEL_TRANSITION = { duration: 0.26, ease: EASE };
+const LIST_ITEM_INITIAL = { opacity: 0, x: -8 };
+const LIST_ITEM_ANIMATE = { opacity: 1, x: 0 };
 const INDICATOR_RADIUS = { borderRadius: 16 };
 
 const DEPARTMENTS = [
@@ -95,16 +97,24 @@ const DEPARTMENTS = [
 export default function Committee() {
   const [activeTab, setActiveTab] = useState(DEPARTMENTS[0].id);
   const activeDept = DEPARTMENTS.find((dept) => dept.id === activeTab);
+  const sectionRef = useRef(null);
+  const { scrollYProgress } = useScroll({
+    target: sectionRef,
+    offset: ['start end', 'end start'],
+  });
+  const orbY = useTransform(scrollYProgress, [0, 1], [-60, 60]);
 
   return (
     <section
+      ref={sectionRef}
       id="committee"
       style={{ contain: 'layout style' }}
       className="relative bg-[#050505] px-6 py-16 md:py-32 overflow-x-clip"
     >
-      <div
+      <motion.div
         aria-hidden="true"
-        className="pointer-events-none absolute right-1/2 top-1/2 translate-x-1/2 -translate-y-1/2 w-[300px] h-[300px] sm:w-[600px] sm:h-[600px] aspect-square rounded-full bg-[radial-gradient(circle_at_center,rgba(230,43,30,0.1)_0%,transparent_65%)]"
+        style={{ y: orbY, willChange: 'transform' }}
+        className="pointer-events-none absolute right-1/2 top-1/2 translate-x-1/2 -translate-y-1/2 w-[300px] h-[300px] sm:w-[620px] sm:h-[620px] aspect-square rounded-full bg-[radial-gradient(circle_at_center,rgba(230,43,30,0.11)_0%,transparent_65%)]"
       />
 
       <div className="relative z-10 mx-auto max-w-6xl">
@@ -202,7 +212,14 @@ export default function Committee() {
                   className="rounded-3xl border border-white/10 bg-white/5 backdrop-blur-md p-8 sm:p-10 shadow-[0_16px_40px_0_rgba(0,0,0,0.4),inset_0_1px_0_rgba(255,255,255,0.05)]"
                 >
                   <h3 className="text-2xl font-bold text-white mb-2">{activeDept.name}</h3>
-                  <p className="text-lg text-[#E62B1E] font-medium mb-8">{activeDept.mission}</p>
+                  <p className="text-lg text-[#E62B1E] font-medium mb-6">{activeDept.mission}</p>
+                  <motion.div
+                    aria-hidden="true"
+                    initial={{ scaleX: 0, opacity: 0 }}
+                    animate={{ scaleX: 1, opacity: 1 }}
+                    transition={{ duration: 0.45, ease: EASE }}
+                    className="h-px w-full origin-left bg-gradient-to-r from-[#E62B1E]/50 via-white/10 to-transparent mb-8"
+                  />
 
                   <div className="grid sm:grid-cols-2 gap-10">
                     <div>
@@ -210,11 +227,17 @@ export default function Committee() {
                         Key Responsibilities
                       </h4>
                       <ul className="space-y-3">
-                        {activeDept.responsibilities.map((item) => (
-                          <li key={item} className="flex items-start gap-3 text-gray-300">
+                        {activeDept.responsibilities.map((item, index) => (
+                          <motion.li
+                            key={item}
+                            initial={LIST_ITEM_INITIAL}
+                            animate={LIST_ITEM_ANIMATE}
+                            transition={{ duration: 0.3, delay: 0.06 + index * 0.05, ease: EASE }}
+                            className="flex items-start gap-3 text-gray-300 transition-transform duration-200 hover:translate-x-1"
+                          >
                             <span className="mt-1.5 h-1.5 w-1.5 shrink-0 rounded-full bg-[#E62B1E]" aria-hidden="true" />
                             <span className="text-sm leading-relaxed">{item}</span>
-                          </li>
+                          </motion.li>
                         ))}
                       </ul>
                     </div>
@@ -224,11 +247,17 @@ export default function Committee() {
                         Ideal Skills
                       </h4>
                       <ul className="space-y-3">
-                        {activeDept.skills.map((item) => (
-                          <li key={item} className="flex items-start gap-3 text-gray-300">
+                        {activeDept.skills.map((item, index) => (
+                          <motion.li
+                            key={item}
+                            initial={LIST_ITEM_INITIAL}
+                            animate={LIST_ITEM_ANIMATE}
+                            transition={{ duration: 0.3, delay: 0.1 + index * 0.05, ease: EASE }}
+                            className="flex items-start gap-3 text-gray-300 transition-transform duration-200 hover:translate-x-1"
+                          >
                             <span className="mt-1.5 h-1.5 w-1.5 shrink-0 rounded-full bg-white/40" aria-hidden="true" />
                             <span className="text-sm leading-relaxed">{item}</span>
-                          </li>
+                          </motion.li>
                         ))}
                       </ul>
                     </div>

@@ -1,6 +1,9 @@
+import { motion } from 'framer-motion';
 import { Mail, Phone, User } from 'lucide-react';
 
 const CURRENT_YEAR = new Date().getFullYear();
+const EASE = [0.16, 1, 0.3, 1];
+const FOOTER_VIEWPORT = { once: true, amount: 0.2 };
 
 export default function Footer() {
   return (
@@ -8,7 +11,13 @@ export default function Footer() {
       style={{ contain: 'layout style paint' }}
       className="border-t border-white/10 bg-[#050505] px-6 py-12 relative z-10"
     >
-      <div className="mx-auto max-w-6xl flex flex-col items-center justify-between gap-8 md:flex-row md:items-end">
+      <motion.div
+        initial={{ opacity: 0, y: 20 }}
+        whileInView={{ opacity: 1, y: 0 }}
+        viewport={FOOTER_VIEWPORT}
+        transition={{ duration: 0.6, ease: EASE }}
+        className="mx-auto max-w-6xl flex flex-col items-center justify-between gap-8 md:flex-row md:items-end"
+      >
         <div className="w-full md:w-auto rounded-2xl border border-white/10 bg-white/5 backdrop-blur-md p-6 shadow-[0_8px_32px_0_rgba(0,0,0,0.37)]">
           <h3 className="text-sm font-semibold tracking-widest text-[#E62B1E] uppercase mb-4 flex items-center gap-2">
             <span className="h-2 w-2 rounded-full bg-[#E62B1E] animate-pulse" aria-hidden="true" />
@@ -66,13 +75,13 @@ export default function Footer() {
 
         <div className="text-center md:text-right">
           <p className="text-xs sm:text-sm tracking-wide text-gray-400 max-w-md mx-auto md:mx-0">
-            TEDxDESPU is a proposed independent TEDx event. License application is currently pending approval from TED.
+            This independent TEDx event is operated under license from TED.
           </p>
           <p className="mt-3 text-xs text-gray-600">
             © {CURRENT_YEAR} TEDxDESPU. All rights reserved.
           </p>
         </div>
-      </div>
+      </motion.div>
     </footer>
   );
 }

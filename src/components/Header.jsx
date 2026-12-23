@@ -2,11 +2,14 @@ import { useState, useRef, useEffect, useLayoutEffect, useCallback } from 'react
 import {
   motion,
   useMotionValue,
+  useScroll,
   useTransform,
   useSpring,
   AnimatePresence,
 } from 'framer-motion';
 import { Menu, X } from 'lucide-react';
+
+const TEDX_EVENT_URL = 'https://www.ted.com/tedx/events/72023';
 
 const NAV_LINKS = [
   { name: 'Home', href: '#hero' },
@@ -15,7 +18,8 @@ const NAV_LINKS = [
 ];
 
 const SCROLL_SPRING = { stiffness: 180, damping: 24, mass: 0.1 };
-const MENU_TRANSITION = { duration: 0.25, ease: [0.16, 1, 0.3, 1] };
+const PAGE_PROGRESS_SPRING = { stiffness: 200, damping: 30, restDelta: 0.001 };
+const MENU_TRANSITION = { duration: 0.28, ease: [0.16, 1, 0.3, 1] };
 
 export default function Header({ heroSlotRef, scrollY }) {
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
@@ -32,6 +36,8 @@ export default function Header({ heroSlotRef, scrollY }) {
 
   const scrollProgress = useTransform(scrollY, [0, 140], [0, 1], { clamp: true });
   const smoothProgress = useSpring(scrollProgress, SCROLL_SPRING);
+  const { scrollYProgress } = useScroll();
+  const pageProgress = useSpring(scrollYProgress, PAGE_PROGRESS_SPRING);
 
   const computeTransform = useCallback(() => {
     const heroEl = heroSlotRef?.current;
@@ -149,6 +155,11 @@ export default function Header({ heroSlotRef, scrollY }) {
           style={{ opacity: borderOpacity }}
           className="absolute inset-x-0 bottom-0 h-[1px] bg-gradient-to-r from-transparent via-white/15 to-transparent"
         />
+        <motion.div
+          aria-hidden="true"
+          style={{ scaleX: pageProgress, transformOrigin: '0% 50%' }}
+          className="absolute inset-x-0 bottom-0 h-[1.5px] bg-gradient-to-r from-[#E62B1E]/60 via-[#E62B1E] to-[#ff5a4f]"
+        />
         <div className="relative mx-auto flex max-w-6xl items-center justify-between px-6 pointer-events-auto min-h-[44px]">
           <div
             ref={headerSlotRef}
@@ -170,16 +181,19 @@ export default function Header({ heroSlotRef, scrollY }) {
             >
               <span className="relative z-10 font-black tracking-tight text-2xl sm:text-3xl flex items-center whitespace-nowrap">
                 <a
-                  href={isScrolled ? '#hero' : 'https://www.ted.com/tedx'}
-                  target={isScrolled ? undefined : '_blank'}
-                  rel={isScrolled ? undefined : 'noopener noreferrer'}
-                  onClick={handleLogoClick}
+                  href={TEDX_EVENT_URL}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    setMobileMenuOpen(false);
+                  }}
                   className={`text-[#E62B1E] tedx-glow transition-[color,text-shadow] duration-300 focus:outline-none cursor-pointer ${
                     isScrolled
-                      ? 'group-hover:text-[#ff3b2e] group-hover:tedx-glow-hover'
+                      ? 'hover:text-[#ff4538] hover:tedx-glow-hover'
                       : 'hover:text-[#ff4538] hover:tedx-glow-hover'
                   }`}
-                  title={isScrolled ? 'TEDxDESPU - Home' : 'TEDx'}
+                  title="TEDxDESPU on TED.com"
                 >
                   TEDx
                 </a>
@@ -202,14 +216,21 @@ export default function Header({ heroSlotRef, scrollY }) {
           </div>
 
           <nav className="hidden md:flex items-center gap-8 relative z-20" aria-label="Main navigation">
-            {NAV_LINKS.map((link) => (
-              <a
+            {NAV_LINKS.map((link, index) => (
+              <motion.a
                 key={link.name}
                 href={link.href}
-                className="text-sm font-medium text-gray-300 hover:text-white transition-[color,text-shadow] duration-300 hover:[text-shadow:0_0_8px_rgba(255,255,255,0.5)]"
+                initial={{ opacity: 0, y: -8 }}
+                animate={{ opacity: 1, y: 0 }}
+                transition={{ duration: 0.45, delay: 0.08 + index * 0.06, ease: [0.16, 1, 0.3, 1] }}
+                className="group relative text-sm font-medium text-gray-300 hover:text-white transition-colors duration-300 py-1"
               >
                 {link.name}
-              </a>
+                <span
+                  aria-hidden="true"
+                  className="pointer-events-none absolute inset-x-0 -bottom-0.5 h-[1.5px] origin-left scale-x-0 bg-[#E62B1E] transition-transform duration-300 ease-[cubic-bezier(0.16,1,0.3,1)] group-hover:scale-x-100"
+                />
+              </motion.a>
             ))}
           </nav>
 
@@ -236,15 +257,18 @@ export default function Header({ heroSlotRef, scrollY }) {
             className="fixed inset-x-0 top-[60px] z-40 md:hidden bg-[#050505]/95 backdrop-blur-2xl border-b border-white/10 px-6 py-8 shadow-2xl"
           >
             <nav className="flex flex-col gap-6" aria-label="Mobile navigation">
-              {NAV_LINKS.map((link) => (
-                <a
+              {NAV_LINKS.map((link, index) => (
+                <motion.a
                   key={link.name}
                   href={link.href}
+                  initial={{ opacity: 0, x: -12 }}
+                  animate={{ opacity: 1, x: 0 }}
+                  transition={{ duration: 0.25, delay: index * 0.05, ease: [0.16, 1, 0.3, 1] }}
                   onClick={() => setMobileMenuOpen(false)}
-                  className="text-xl font-medium text-white active:scale-95 transition-transform origin-left block"
+                  className="text-xl font-medium text-white hover:text-[#E62B1E] active:scale-95 transition-[color,transform] origin-left block"
                 >
                   {link.name}
-                </a>
+                </motion.a>
               ))}
             </nav>
           </motion.div>
