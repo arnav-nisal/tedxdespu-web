@@ -160,7 +160,7 @@ export default function Header({ heroSlotRef, scrollY }) {
           style={{ scaleX: pageProgress, transformOrigin: '0% 50%' }}
           className="absolute inset-x-0 bottom-0 h-[1.5px] bg-gradient-to-r from-[#E62B1E]/60 via-[#E62B1E] to-[#ff5a4f]"
         />
-        <div className="relative mx-auto flex max-w-6xl items-center justify-between px-6 pointer-events-auto min-h-[44px]">
+        <div className="relative flex w-full items-center justify-between px-6 pointer-events-auto min-h-[44px]">
           <div
             ref={headerSlotRef}
             className="w-[180px] sm:w-[220px] h-[40px] flex items-center relative z-20"
