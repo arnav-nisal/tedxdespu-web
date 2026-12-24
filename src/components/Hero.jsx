@@ -28,7 +28,7 @@ export default function Hero({ heroSlotRef, scrollY }) {
     <section
       id="hero"
       style={{ contain: 'layout style' }}
-      className="relative flex min-h-[88vh] sm:min-h-[92vh] flex-col items-center justify-center overflow-x-clip px-6 pt-28 pb-12 text-center"
+      className="relative flex min-h-[100svh] flex-col items-center justify-center overflow-x-clip px-6 py-28 text-center"
     >
       {/* Subtle architectural grid backdrop */}
       <div
@@ -109,7 +109,7 @@ export default function Hero({ heroSlotRef, scrollY }) {
         initial={SCROLL_INITIAL}
         animate={SCROLL_ANIMATE}
         transition={SCROLL_TRANSITION}
-        className="mt-16 z-10 flex flex-col items-center gap-2 group cursor-pointer"
+        className="absolute bottom-6 sm:bottom-8 inset-x-0 mx-auto w-fit z-10 flex flex-col items-center gap-2 group cursor-pointer"
       >
         <span className="text-[11px] tracking-[0.28em] text-gray-500 group-hover:text-gray-300 transition-colors uppercase font-medium">
           Scroll
