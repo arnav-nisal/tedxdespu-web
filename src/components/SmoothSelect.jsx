@@ -76,9 +76,7 @@ export default function SmoothSelect({
       return;
     }
 
-    const currentIdx = flatFilteredOptions.findIndex(
-      (opt) => opt.value === value
-    );
+    const currentIdx = allOptions.findIndex((opt) => opt.value === value);
     setHighlightedIndex(currentIdx >= 0 ? currentIdx : 0);
 
     if (searchable) {
@@ -103,7 +101,7 @@ export default function SmoothSelect({
       document.removeEventListener('mousedown', handlePointerDown);
       document.removeEventListener('touchstart', handlePointerDown);
     };
-  }, [open, searchable, flatFilteredOptions.length, value]);
+  }, [open, searchable]);
 
   useEffect(() => {
     if (!open || highlightedIndex < 0) return;

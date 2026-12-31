@@ -18,6 +18,7 @@ import { onAuthStateChanged, signInWithPopup, signOut } from 'firebase/auth';
 import SimpleHeader from '../components/SimpleHeader.jsx';
 import Footer from '../components/Footer.jsx';
 import SmoothSelect from '../components/SmoothSelect.jsx';
+import ApplicationSummary from '../components/ApplicationSummary.jsx';
 import {
   auth,
   googleProvider,
@@ -31,6 +32,14 @@ import {
   YEARS_OF_STUDY,
 } from '../data/roles.js';
 import { SCHOOLS, SCHOOL_BY_ID } from '../data/schools.js';
+import {
+  formatTimestamp,
+  normalizeIndianMobile,
+  parseAvailabilityValue,
+  parseDepartmentValue,
+  splitDisplayName,
+  validateApplication,
+} from '../lib/formHelpers.js';
 
 const EASE = [0.16, 1, 0.3, 1];
 const DOMAIN_ERROR =
@@ -82,71 +91,7 @@ function GoogleLogo() {
   );
 }
 
-function normalizeIndianMobile(raw) {
-  const digits = raw.replace(/\D/g, '');
-  if (digits.length === 12 && digits.startsWith('91')) {
-    return digits.slice(2);
-  }
-  return digits.slice(0, 10);
-}
-
-function splitDisplayName(displayName = '') {
-  const parts = displayName.trim().split(/\s+/).filter(Boolean);
-  if (parts.length === 0) return { firstName: '', lastName: '' };
-  if (parts.length === 1) return { firstName: parts[0], lastName: '' };
-  return { firstName: parts[0], lastName: parts.slice(1).join(' ') };
-}
-
-function parseDepartmentValue(department = '') {
-  const raw = String(department).trim();
-  if (!raw) return { schoolId: '', program: '' };
-
-  for (const school of SCHOOLS) {
-    const prefix = `${school.short} — `;
-    if (raw.toLowerCase().startsWith(prefix.toLowerCase())) {
-      return {
-        schoolId: school.id,
-        program: raw.slice(prefix.length).trim(),
-      };
-    }
-    const allPrograms = school.groups.flatMap((g) => g.programs);
-    const exactMatch = allPrograms.find(
-      (p) => p.toLowerCase() === raw.toLowerCase()
-    );
-    if (exactMatch) {
-      return { schoolId: school.id, program: exactMatch };
-    }
-  }
-  return { schoolId: '', program: '' };
-}
-
-function parseAvailabilityValue(val = '') {
-  const raw = String(val).trim();
-  if (raw === 'Yes') return { availability: 'Yes', availabilityNote: '' };
-  if (raw.startsWith('Limited — ')) {
-    return {
-      availability: 'Limited',
-      availabilityNote: raw.slice('Limited — '.length).trim(),
-    };
-  }
-  if (raw.startsWith('Limited')) {
-    return { availability: 'Limited', availabilityNote: '' };
-  }
-  return { availability: '', availabilityNote: '' };
-}
-
-function formatTimestamp(isoString) {
-  if (!isoString) return '';
-  const date = new Date(isoString);
-  if (Number.isNaN(date.getTime())) return '';
-  return date.toLocaleString('en-IN', {
-    day: 'numeric',
-    month: 'short',
-    year: 'numeric',
-    hour: 'numeric',
-    minute: '2-digit',
-  });
-}
+const REQUEST_TIMEOUT_MS = 20000;
 
 export default function ApplyPage() {
   const [searchParams] = useSearchParams();
@@ -238,8 +183,16 @@ export default function ApplyPage() {
     setFieldErrors({});
   };
 
+  const clearSessionState = () => {
+    lastCheckedUidRef.current = null;
+    setExistingApp(null);
+    setIsEditing(false);
+    setSubmittedData(null);
+  };
+
   const checkExistingApplication = async (firebaseUser) => {
     if (!firebaseUser || !APPS_SCRIPT_URL) return;
+    const targetUid = firebaseUser.uid;
     setCheckingStatus(true);
     try {
       const idToken = await firebaseUser.getIdToken(true);
@@ -248,9 +201,11 @@ export default function ApplyPage() {
         redirect: 'follow',
         headers: { 'Content-Type': 'text/plain;charset=utf-8' },
         body: JSON.stringify({ action: 'status', idToken }),
+        signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
       });
       const rawText = await response.text();
       const result = JSON.parse(rawText);
+      if (lastCheckedUidRef.current !== targetUid) return;
       if (result?.ok && result.applied && result.application) {
         setExistingApp(result.application);
         setIsEditing(false);
@@ -259,9 +214,11 @@ export default function ApplyPage() {
         setIsEditing(false);
       }
     } catch {
-      // Gracefully fall back to normal form if the backend doesn't support status checks yet.
+      // Gracefully fall back to the form on timeout or unsupported backend.
     } finally {
-      setCheckingStatus(false);
+      if (lastCheckedUidRef.current === targetUid) {
+        setCheckingStatus(false);
+      }
     }
   };
 
@@ -312,6 +269,7 @@ export default function ApplyPage() {
     const unsubscribe = onAuthStateChanged(auth, async (currentUser) => {
       if (!currentUser) {
         setUser(null);
+        clearSessionState();
         setAuthReady(true);
         return;
       }
@@ -323,18 +281,21 @@ export default function ApplyPage() {
           // Ignore sign-out errors during rejection cleanup
         }
         setUser(null);
+        clearSessionState();
         setAuthError(DOMAIN_ERROR);
         setAuthReady(true);
         return;
       }
 
+      const isNewUser = lastCheckedUidRef.current !== currentUser.uid;
       setUser(currentUser);
-      const parsed = splitDisplayName(currentUser.displayName || '');
-      setFirstName((prev) => prev || parsed.firstName);
-      setLastName((prev) => prev || parsed.lastName);
       setAuthReady(true);
 
-      if (lastCheckedUidRef.current !== currentUser.uid) {
+      if (isNewUser) {
+        setExistingApp(null);
+        setIsEditing(false);
+        setSubmittedData(null);
+        resetFormForUser(currentUser);
         lastCheckedUidRef.current = currentUser.uid;
         checkExistingApplication(currentUser);
       }
@@ -343,7 +304,7 @@ export default function ApplyPage() {
     return () => unsubscribe();
   }, []);
 
-  const handleGoogleSignIn = async (isSwitch = false) => {
+  const handleGoogleSignIn = async () => {
     if (!isFirebaseConfigured || !auth) {
       setAuthError(
         'Firebase authentication is not configured yet. Please add the VITE_FIREBASE_* variables in .env.'
@@ -357,28 +318,13 @@ export default function ApplyPage() {
 
     try {
       const result = await signInWithPopup(auth, googleProvider);
-      const signedInUser = result.user;
-
-      if (!isVerifiedDespuUser(signedInUser)) {
+      if (!isVerifiedDespuUser(result.user)) {
         await signOut(auth);
         setUser(null);
+        clearSessionState();
         setAuthError(DOMAIN_ERROR);
-        return;
       }
-
-      setUser(signedInUser);
-      lastCheckedUidRef.current = signedInUser.uid;
-      if (isSwitch) {
-        setSubmittedData(null);
-        setExistingApp(null);
-        setIsEditing(false);
-        resetFormForUser(signedInUser);
-      } else {
-        const parsed = splitDisplayName(signedInUser.displayName || '');
-        setFirstName((prev) => prev || parsed.firstName);
-        setLastName((prev) => prev || parsed.lastName);
-      }
-      await checkExistingApplication(signedInUser);
+      // Valid sign-in state and status lookup are handled once in onAuthStateChanged.
     } catch (err) {
       const code = err?.code || '';
       if (
@@ -413,47 +359,20 @@ export default function ApplyPage() {
     });
   };
 
-  const validateForm = () => {
-    const errors = {};
-
-    if (!firstName.trim()) {
-      errors.firstName = 'First name is required.';
-    }
-    if (!lastName.trim()) {
-      errors.lastName = 'Last name is required.';
-    }
-    if (!/^[6-9]\d{9}$/.test(whatsapp.trim())) {
-      errors.whatsapp = 'Enter a valid 10-digit Indian WhatsApp number.';
-    }
-    if (!schoolId || !SCHOOL_BY_ID[schoolId]) {
-      errors.school = 'Please select your school.';
-    }
-    if (!program) {
-      errors.program = 'Please select your program / course.';
-    }
-    if (!YEARS_OF_STUDY.includes(year)) {
-      errors.year = 'Please select your year of study.';
-    }
-    if (!primaryRole) {
-      errors.primaryRole = 'Please choose your primary role.';
-    }
-    if (secondaryRole !== 'None' && secondaryRole === primaryRole) {
-      errors.secondaryRole =
-        'Secondary role must be different from your primary role.';
-    }
-    if (openToCoreMember !== 'Yes' && openToCoreMember !== 'No') {
-      errors.openToCoreMember = 'Please select Yes or No.';
-    }
-    if (!firstMonthPriority.trim()) {
-      errors.firstMonthPriority =
-        'Please describe one concrete priority for your first month.';
-    }
-    if (availability !== 'Yes' && availability !== 'Limited') {
-      errors.availability = 'Please confirm your campus availability.';
-    }
-
-    return errors;
-  };
+  const validateForm = () =>
+    validateApplication({
+      firstName,
+      lastName,
+      whatsapp,
+      schoolId,
+      program,
+      year,
+      primaryRole,
+      secondaryRole,
+      openToVolunteer: openToCoreMember,
+      firstMonthPriority,
+      availability,
+    });
 
   const allCheckboxesChecked = ackVolunteer && ackNoSpeaking && ackTedProfile;
 
@@ -509,18 +428,13 @@ export default function ApplyPage() {
       const payload = {
         action,
         idToken,
-        firstName: trimmedFirst,
-        lastName: trimmedLast,
         fullName,
         whatsapp: whatsapp.trim(),
-        school: selectedSchool.label,
-        program,
         department: `${selectedSchool.short} — ${program}`,
         year,
         primaryRole,
         secondaryRole: secondaryRole || 'None',
         openToVolunteer: openToCoreMember,
-        openToCoreMember,
         experience: experience.trim(),
         portfolio: portfolio.trim(),
         firstMonthPriority: firstMonthPriority.trim(),
@@ -532,6 +446,7 @@ export default function ApplyPage() {
         redirect: 'follow',
         headers: { 'Content-Type': 'text/plain;charset=utf-8' },
         body: JSON.stringify(payload),
+        signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
       });
 
       const rawText = await response.text();
@@ -554,7 +469,7 @@ export default function ApplyPage() {
           year: payload.year,
           primaryRole: payload.primaryRole,
           secondaryRole: payload.secondaryRole,
-          openToCoreMember: payload.openToCoreMember,
+          openToCoreMember: payload.openToVolunteer,
           experience: payload.experience,
           portfolio: payload.portfolio,
           firstMonthPriority: payload.firstMonthPriority,
@@ -587,8 +502,10 @@ export default function ApplyPage() {
       }
     } catch (err) {
       setSubmitError(
-        err?.message ||
-          'Network error while submitting your application. Please check your connection and try again.'
+        err?.name === 'TimeoutError'
+          ? 'The server took too long to respond. Please check your connection and try again.'
+          : err?.message ||
+              'Network error while submitting your application. Please check your connection and try again.'
       );
       requestAnimationFrame(() => {
         errorBannerRef.current?.scrollIntoView({
@@ -667,24 +584,14 @@ export default function ApplyPage() {
                   : 'Thank you for applying to lead TEDxDESPU. Shortlisted candidates will be contacted via WhatsApp/email for in-person campus interviews.'}
               </p>
 
-              <dl className="mx-auto mt-8 max-w-md divide-y divide-white/10 rounded-2xl border border-white/10 bg-black/40 text-left text-sm">
-                <div className="flex items-center justify-between gap-4 px-5 py-3.5">
-                  <dt className="text-gray-400">Applicant</dt>
-                  <dd className="font-medium text-white text-right">{submittedData.fullName}</dd>
-                </div>
-                <div className="flex items-center justify-between gap-4 px-5 py-3.5">
-                  <dt className="text-gray-400">Verified Email</dt>
-                  <dd className="font-medium text-white text-right break-all">{submittedData.email}</dd>
-                </div>
-                <div className="flex items-center justify-between gap-4 px-5 py-3.5">
-                  <dt className="text-gray-400 shrink-0">Program</dt>
-                  <dd className="font-medium text-gray-200 text-right">{submittedData.school}</dd>
-                </div>
-                <div className="flex items-center justify-between gap-4 px-5 py-3.5">
-                  <dt className="text-gray-400">Primary Role</dt>
-                  <dd className="font-medium text-[#ff6b61] text-right">{submittedData.primaryRole}</dd>
-                </div>
-              </dl>
+              <ApplicationSummary
+                rows={[
+                  { label: 'Applicant', value: submittedData.fullName, valueClass: 'font-medium text-white' },
+                  { label: 'Verified Email', value: submittedData.email, valueClass: 'font-medium text-white break-all' },
+                  { label: 'Program', value: submittedData.school },
+                  { label: 'Primary Role', value: submittedData.primaryRole, valueClass: 'font-medium text-[#ff6b61]' },
+                ]}
+              />
 
               <div className="mt-8 flex flex-col sm:flex-row items-center justify-center gap-3.5">
                 {existingApp && (
@@ -694,6 +601,7 @@ export default function ApplyPage() {
                       populateFormFromApp(existingApp);
                       setSubmittedData(null);
                       setIsEditing(true);
+                      window.scrollTo({ top: 0, behavior: 'smooth' });
                     }}
                     className="inline-flex items-center justify-center gap-2 rounded-full border border-white/20 bg-white/[0.06] px-6 py-3 text-sm font-medium text-white transition-colors hover:border-white/40 hover:bg-white/[0.1] cursor-pointer"
                   >
@@ -753,7 +661,7 @@ export default function ApplyPage() {
               <div className="mt-8">
                 <button
                   type="button"
-                  onClick={() => handleGoogleSignIn(false)}
+                  onClick={handleGoogleSignIn}
                   disabled={authLoading}
                   className="inline-flex items-center justify-center gap-3 rounded-full bg-white px-7 py-3.5 text-sm font-semibold text-gray-900 shadow-[0_10px_32px_rgba(255,255,255,0.12)] transition-[transform,background-color,box-shadow] duration-200 hover:bg-gray-100 hover:-translate-y-0.5 disabled:opacity-60 disabled:cursor-not-allowed disabled:hover:translate-y-0 cursor-pointer"
                 >
@@ -806,36 +714,18 @@ export default function ApplyPage() {
                 </p>
               </div>
 
-              <dl className="mx-auto mt-7 max-w-lg divide-y divide-white/10 rounded-2xl border border-white/10 bg-black/40 text-left text-sm">
-                <div className="flex items-center justify-between gap-4 px-5 py-3.5">
-                  <dt className="text-gray-400 shrink-0">Applicant</dt>
-                  <dd className="font-medium text-white text-right">{existingApp.fullName}</dd>
-                </div>
-                <div className="flex items-center justify-between gap-4 px-5 py-3.5">
-                  <dt className="text-gray-400 shrink-0">Program</dt>
-                  <dd className="font-medium text-gray-200 text-right">{existingApp.department}</dd>
-                </div>
-                <div className="flex items-center justify-between gap-4 px-5 py-3.5">
-                  <dt className="text-gray-400 shrink-0">Year</dt>
-                  <dd className="font-medium text-gray-200 text-right">{existingApp.year}</dd>
-                </div>
-                <div className="flex items-center justify-between gap-4 px-5 py-3.5">
-                  <dt className="text-gray-400 shrink-0">Primary Role</dt>
-                  <dd className="font-medium text-[#ff6b61] text-right">{existingApp.primaryRole}</dd>
-                </div>
-                <div className="flex items-center justify-between gap-4 px-5 py-3.5">
-                  <dt className="text-gray-400 shrink-0">Secondary Role</dt>
-                  <dd className="font-medium text-gray-200 text-right">{existingApp.secondaryRole || 'None'}</dd>
-                </div>
-                {existingApp.timestamp && formatTimestamp(existingApp.timestamp) && (
-                  <div className="flex items-center justify-between gap-4 px-5 py-3.5">
-                    <dt className="text-gray-400 shrink-0">Last Updated</dt>
-                    <dd className="text-xs text-gray-400 text-right">
-                      {formatTimestamp(existingApp.timestamp)}
-                    </dd>
-                  </div>
-                )}
-              </dl>
+              <ApplicationSummary
+                rows={[
+                  { label: 'Applicant', value: existingApp.fullName, valueClass: 'font-medium text-white' },
+                  { label: 'Program', value: existingApp.department },
+                  { label: 'Year', value: existingApp.year },
+                  { label: 'Primary Role', value: existingApp.primaryRole, valueClass: 'font-medium text-[#ff6b61]' },
+                  { label: 'Secondary Role', value: existingApp.secondaryRole || 'None' },
+                  ...(formatTimestamp(existingApp.timestamp)
+                    ? [{ label: 'Last Updated', value: formatTimestamp(existingApp.timestamp), valueClass: 'text-xs text-gray-400' }]
+                    : []),
+                ]}
+              />
 
               <div className="mt-8 flex flex-col sm:flex-row items-center justify-center gap-3.5">
                 <button
@@ -853,7 +743,7 @@ export default function ApplyPage() {
                 </button>
                 <button
                   type="button"
-                  onClick={() => handleGoogleSignIn(true)}
+                  onClick={handleGoogleSignIn}
                   disabled={authLoading}
                   className="inline-flex w-full sm:w-auto items-center justify-center gap-2 rounded-full border border-white/15 bg-white/[0.04] px-6 py-3 text-sm font-medium text-gray-200 transition-colors hover:border-white/35 hover:text-white cursor-pointer"
                 >
@@ -909,7 +799,7 @@ export default function ApplyPage() {
                 </div>
                 <button
                   type="button"
-                  onClick={() => handleGoogleSignIn(true)}
+                  onClick={handleGoogleSignIn}
                   disabled={authLoading || isSubmitting}
                   className="inline-flex shrink-0 items-center justify-center gap-2 rounded-full border border-white/15 bg-black/40 px-4 py-2 text-xs font-medium text-gray-200 transition-colors hover:border-white/35 hover:text-white disabled:opacity-50 cursor-pointer"
                 >

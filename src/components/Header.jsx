@@ -189,11 +189,7 @@ export default function Header({ heroSlotRef, scrollY }) {
                     e.stopPropagation();
                     setMobileMenuOpen(false);
                   }}
-                  className={`text-[#E62B1E] tedx-glow transition-[color,text-shadow] duration-300 focus:outline-none cursor-pointer ${
-                    isScrolled
-                      ? 'hover:text-[#ff4538] hover:tedx-glow-hover'
-                      : 'hover:text-[#ff4538] hover:tedx-glow-hover'
-                  }`}
+                  className="text-[#E62B1E] tedx-glow transition-[color,text-shadow] duration-300 focus:outline-none cursor-pointer hover:text-[#ff4538] hover:tedx-glow-hover"
                   title="TEDxDESPU on TED.com"
                 >
                   TEDx
