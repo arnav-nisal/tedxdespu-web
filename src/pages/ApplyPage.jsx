@@ -5,11 +5,14 @@ import {
   AlertCircle,
   ArrowLeft,
   ArrowRight,
+  CalendarClock,
   CheckCircle2,
   Loader2,
   Lock,
+  Pencil,
   RefreshCw,
   ShieldCheck,
+  X,
 } from 'lucide-react';
 import { onAuthStateChanged, signInWithPopup, signOut } from 'firebase/auth';
 import SimpleHeader from '../components/SimpleHeader.jsx';
@@ -94,6 +97,57 @@ function splitDisplayName(displayName = '') {
   return { firstName: parts[0], lastName: parts.slice(1).join(' ') };
 }
 
+function parseDepartmentValue(department = '') {
+  const raw = String(department).trim();
+  if (!raw) return { schoolId: '', program: '' };
+
+  for (const school of SCHOOLS) {
+    const prefix = `${school.short} — `;
+    if (raw.toLowerCase().startsWith(prefix.toLowerCase())) {
+      return {
+        schoolId: school.id,
+        program: raw.slice(prefix.length).trim(),
+      };
+    }
+    const allPrograms = school.groups.flatMap((g) => g.programs);
+    const exactMatch = allPrograms.find(
+      (p) => p.toLowerCase() === raw.toLowerCase()
+    );
+    if (exactMatch) {
+      return { schoolId: school.id, program: exactMatch };
+    }
+  }
+  return { schoolId: '', program: '' };
+}
+
+function parseAvailabilityValue(val = '') {
+  const raw = String(val).trim();
+  if (raw === 'Yes') return { availability: 'Yes', availabilityNote: '' };
+  if (raw.startsWith('Limited — ')) {
+    return {
+      availability: 'Limited',
+      availabilityNote: raw.slice('Limited — '.length).trim(),
+    };
+  }
+  if (raw.startsWith('Limited')) {
+    return { availability: 'Limited', availabilityNote: '' };
+  }
+  return { availability: '', availabilityNote: '' };
+}
+
+function formatTimestamp(isoString) {
+  if (!isoString) return '';
+  const date = new Date(isoString);
+  if (Number.isNaN(date.getTime())) return '';
+  return date.toLocaleString('en-IN', {
+    day: 'numeric',
+    month: 'short',
+    year: 'numeric',
+    hour: 'numeric',
+    minute: '2-digit',
+  });
+}
+
 export default function ApplyPage() {
   const [searchParams] = useSearchParams();
   const roleSlugParam = (searchParams.get('role') || '').toLowerCase();
@@ -128,8 +182,88 @@ export default function ApplyPage() {
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [submittedData, setSubmittedData] = useState(null);
 
+  const [checkingStatus, setCheckingStatus] = useState(false);
+  const [existingApp, setExistingApp] = useState(null);
+  const [isEditing, setIsEditing] = useState(false);
+
   const submittingRef = useRef(false);
   const errorBannerRef = useRef(null);
+  const lastCheckedUidRef = useRef(null);
+
+  const populateFormFromApp = (app) => {
+    if (!app) return;
+    const parsedName = splitDisplayName(app.fullName || '');
+    const parsedDept = parseDepartmentValue(app.department || '');
+    const parsedAvail = parseAvailabilityValue(app.availability || '');
+
+    setFirstName(parsedName.firstName);
+    setLastName(parsedName.lastName);
+    setWhatsapp(normalizeIndianMobile(String(app.whatsapp || '')));
+    setSchoolId(parsedDept.schoolId);
+    setProgram(parsedDept.program);
+    setYear(app.year || '');
+    setPrimaryRole(app.primaryRole || '');
+    setSecondaryRole(app.secondaryRole || 'None');
+    setOpenToCoreMember(app.openToCoreMember || '');
+    setExperience(app.experience || '');
+    setPortfolio(app.portfolio || '');
+    setFirstMonthPriority(app.firstMonthPriority || '');
+    setAvailability(parsedAvail.availability);
+    setAvailabilityNote(parsedAvail.availabilityNote);
+    setAckVolunteer(true);
+    setAckNoSpeaking(true);
+    setAckTedProfile(true);
+    setFieldErrors({});
+  };
+
+  const resetFormForUser = (firebaseUser) => {
+    const parsed = splitDisplayName(firebaseUser?.displayName || '');
+    setFirstName(parsed.firstName);
+    setLastName(parsed.lastName);
+    setWhatsapp('');
+    setSchoolId('');
+    setProgram('');
+    setYear('');
+    setPrimaryRole(preselectedRole);
+    setSecondaryRole('None');
+    setOpenToCoreMember('');
+    setExperience('');
+    setPortfolio('');
+    setFirstMonthPriority('');
+    setAvailability('');
+    setAvailabilityNote('');
+    setAckVolunteer(false);
+    setAckNoSpeaking(false);
+    setAckTedProfile(false);
+    setFieldErrors({});
+  };
+
+  const checkExistingApplication = async (firebaseUser) => {
+    if (!firebaseUser || !APPS_SCRIPT_URL) return;
+    setCheckingStatus(true);
+    try {
+      const idToken = await firebaseUser.getIdToken(true);
+      const response = await fetch(APPS_SCRIPT_URL, {
+        method: 'POST',
+        redirect: 'follow',
+        headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+        body: JSON.stringify({ action: 'status', idToken }),
+      });
+      const rawText = await response.text();
+      const result = JSON.parse(rawText);
+      if (result?.ok && result.applied && result.application) {
+        setExistingApp(result.application);
+        setIsEditing(false);
+      } else if (result?.ok && result.applied === false) {
+        setExistingApp(null);
+        setIsEditing(false);
+      }
+    } catch {
+      // Gracefully fall back to normal form if the backend doesn't support status checks yet.
+    } finally {
+      setCheckingStatus(false);
+    }
+  };
 
   const selectedSchool = SCHOOL_BY_ID[schoolId] || null;
 
@@ -199,6 +333,11 @@ export default function ApplyPage() {
       setFirstName((prev) => prev || parsed.firstName);
       setLastName((prev) => prev || parsed.lastName);
       setAuthReady(true);
+
+      if (lastCheckedUidRef.current !== currentUser.uid) {
+        lastCheckedUidRef.current = currentUser.uid;
+        checkExistingApplication(currentUser);
+      }
     });
 
     return () => unsubscribe();
@@ -228,12 +367,18 @@ export default function ApplyPage() {
       }
 
       setUser(signedInUser);
-      const parsed = splitDisplayName(signedInUser.displayName || '');
-      setFirstName((prev) => (isSwitch || !prev ? parsed.firstName : prev));
-      setLastName((prev) => (isSwitch || !prev ? parsed.lastName : prev));
+      lastCheckedUidRef.current = signedInUser.uid;
       if (isSwitch) {
         setSubmittedData(null);
+        setExistingApp(null);
+        setIsEditing(false);
+        resetFormForUser(signedInUser);
+      } else {
+        const parsed = splitDisplayName(signedInUser.displayName || '');
+        setFirstName((prev) => prev || parsed.firstName);
+        setLastName((prev) => prev || parsed.lastName);
       }
+      await checkExistingApplication(signedInUser);
     } catch (err) {
       const code = err?.code || '';
       if (
@@ -360,7 +505,9 @@ export default function ApplyPage() {
           ? `Limited — ${availabilityNote.trim()}`
           : availability;
 
+      const action = isEditing && existingApp ? 'update' : 'submit';
       const payload = {
+        action,
         idToken,
         firstName: trimmedFirst,
         lastName: trimmedLast,
@@ -398,18 +545,39 @@ export default function ApplyPage() {
       }
 
       if (result?.ok) {
+        const savedRecord = result.application || {
+          timestamp: new Date().toISOString(),
+          email: auth.currentUser.email,
+          fullName,
+          whatsapp: payload.whatsapp,
+          department: payload.department,
+          year: payload.year,
+          primaryRole: payload.primaryRole,
+          secondaryRole: payload.secondaryRole,
+          openToCoreMember: payload.openToCoreMember,
+          experience: payload.experience,
+          portfolio: payload.portfolio,
+          firstMonthPriority: payload.firstMonthPriority,
+          availability: payload.availability,
+        };
+        setExistingApp(savedRecord);
         setSubmittedData({
           fullName,
           email: auth.currentUser.email,
           school: `${selectedSchool.short} — ${program}`,
           primaryRole: payload.primaryRole,
+          isUpdate: action === 'update',
         });
+        setIsEditing(false);
         window.scrollTo({ top: 0, behavior: 'smooth' });
       } else {
         setSubmitError(
           result?.error ||
             'Could not submit your application. Please try again.'
         );
+        if (result?.code === 'ALREADY_APPLIED') {
+          await checkExistingApplication(auth.currentUser);
+        }
         requestAnimationFrame(() => {
           errorBannerRef.current?.scrollIntoView({
             behavior: 'smooth',
@@ -463,6 +631,10 @@ export default function ApplyPage() {
             <p className="mx-auto mt-3 max-w-xl text-sm sm:text-base leading-relaxed text-gray-400">
               Apply to lead a department for the inaugural TEDxDESPU Core Committee. Verified <span className="text-gray-200 font-medium">@despu.edu.in</span> Google sign-in is required.
             </p>
+            <div className="mt-4 inline-flex items-center gap-2 rounded-full border border-white/15 bg-white/[0.04] px-4 py-1.5 text-xs font-medium text-gray-200">
+              <CalendarClock className="h-3.5 w-3.5 text-[#E62B1E]" aria-hidden="true" />
+              <span>Applications close 5th Jan</span>
+            </div>
           </motion.div>
 
           {/* Loading Auth State */}
@@ -487,10 +659,12 @@ export default function ApplyPage() {
               </div>
 
               <h2 className="mt-6 text-2xl sm:text-3xl font-bold text-white">
-                Application Received
+                {submittedData.isUpdate ? 'Application Updated' : 'Application Received'}
               </h2>
               <p className="mx-auto mt-3 max-w-lg text-sm sm:text-base leading-relaxed text-gray-300">
-                Thank you for applying to lead TEDxDESPU. Shortlisted candidates will be contacted via WhatsApp/email for in-person campus interviews.
+                {submittedData.isUpdate
+                  ? 'Your changes have been saved. Shortlisted candidates will be contacted via WhatsApp/email for in-person campus interviews.'
+                  : 'Thank you for applying to lead TEDxDESPU. Shortlisted candidates will be contacted via WhatsApp/email for in-person campus interviews.'}
               </p>
 
               <dl className="mx-auto mt-8 max-w-md divide-y divide-white/10 rounded-2xl border border-white/10 bg-black/40 text-left text-sm">
@@ -512,7 +686,21 @@ export default function ApplyPage() {
                 </div>
               </dl>
 
-              <div className="mt-8 flex flex-col sm:flex-row items-center justify-center gap-4">
+              <div className="mt-8 flex flex-col sm:flex-row items-center justify-center gap-3.5">
+                {existingApp && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      populateFormFromApp(existingApp);
+                      setSubmittedData(null);
+                      setIsEditing(true);
+                    }}
+                    className="inline-flex items-center justify-center gap-2 rounded-full border border-white/20 bg-white/[0.06] px-6 py-3 text-sm font-medium text-white transition-colors hover:border-white/40 hover:bg-white/[0.1] cursor-pointer"
+                  >
+                    <Pencil className="h-4 w-4" aria-hidden="true" />
+                    <span>Edit application</span>
+                  </button>
+                )}
                 <Link
                   to="/"
                   className="inline-flex items-center justify-center gap-2 rounded-full bg-[#E62B1E] px-7 py-3 text-sm font-semibold text-white shadow-[0_10px_30px_rgba(230,43,30,0.35)] transition-[background-color,transform] duration-200 hover:bg-[#ff3628] hover:-translate-y-0.5"
@@ -588,13 +776,122 @@ export default function ApplyPage() {
             </motion.section>
           )}
 
+          {/* Checking existing submission */}
+          {authReady && user && checkingStatus && !submittedData && (
+            <div className="rounded-3xl border border-white/10 bg-white/[0.04] p-12 text-center backdrop-blur-md">
+              <Loader2 className="mx-auto h-7 w-7 animate-spin text-[#E62B1E]" aria-hidden="true" />
+              <p className="mt-4 text-sm text-gray-400">Checking your application status…</p>
+            </div>
+          )}
+
+          {/* Already Applied Card */}
+          {authReady && user && !checkingStatus && existingApp && !isEditing && !submittedData && (
+            <motion.section
+              initial={{ opacity: 0, y: 18 }}
+              animate={{ opacity: 1, y: 0 }}
+              transition={{ duration: 0.45, ease: EASE }}
+              className="rounded-3xl border border-white/15 bg-white/[0.05] p-8 sm:p-10 backdrop-blur-md shadow-[0_20px_60px_rgba(0,0,0,0.45)]"
+            >
+              <div className="text-center">
+                <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-full border border-emerald-500/35 bg-emerald-500/15 text-emerald-400">
+                  <CheckCircle2 className="h-7 w-7" aria-hidden="true" />
+                </div>
+                <h2 className="mt-5 text-2xl sm:text-3xl font-bold text-white">
+                  You&apos;ve already applied
+                </h2>
+                <p className="mx-auto mt-2.5 max-w-md text-sm leading-relaxed text-gray-300">
+                  We already have an application submitted from{' '}
+                  <span className="font-semibold text-white break-all">{user.email}</span>.
+                  Want to update your answers before applications close on 5th Jan?
+                </p>
+              </div>
+
+              <dl className="mx-auto mt-7 max-w-lg divide-y divide-white/10 rounded-2xl border border-white/10 bg-black/40 text-left text-sm">
+                <div className="flex items-center justify-between gap-4 px-5 py-3.5">
+                  <dt className="text-gray-400 shrink-0">Applicant</dt>
+                  <dd className="font-medium text-white text-right">{existingApp.fullName}</dd>
+                </div>
+                <div className="flex items-center justify-between gap-4 px-5 py-3.5">
+                  <dt className="text-gray-400 shrink-0">Program</dt>
+                  <dd className="font-medium text-gray-200 text-right">{existingApp.department}</dd>
+                </div>
+                <div className="flex items-center justify-between gap-4 px-5 py-3.5">
+                  <dt className="text-gray-400 shrink-0">Year</dt>
+                  <dd className="font-medium text-gray-200 text-right">{existingApp.year}</dd>
+                </div>
+                <div className="flex items-center justify-between gap-4 px-5 py-3.5">
+                  <dt className="text-gray-400 shrink-0">Primary Role</dt>
+                  <dd className="font-medium text-[#ff6b61] text-right">{existingApp.primaryRole}</dd>
+                </div>
+                <div className="flex items-center justify-between gap-4 px-5 py-3.5">
+                  <dt className="text-gray-400 shrink-0">Secondary Role</dt>
+                  <dd className="font-medium text-gray-200 text-right">{existingApp.secondaryRole || 'None'}</dd>
+                </div>
+                {existingApp.timestamp && formatTimestamp(existingApp.timestamp) && (
+                  <div className="flex items-center justify-between gap-4 px-5 py-3.5">
+                    <dt className="text-gray-400 shrink-0">Last Updated</dt>
+                    <dd className="text-xs text-gray-400 text-right">
+                      {formatTimestamp(existingApp.timestamp)}
+                    </dd>
+                  </div>
+                )}
+              </dl>
+
+              <div className="mt-8 flex flex-col sm:flex-row items-center justify-center gap-3.5">
+                <button
+                  type="button"
+                  onClick={() => {
+                    populateFormFromApp(existingApp);
+                    setSubmitError('');
+                    setIsEditing(true);
+                    window.scrollTo({ top: 0, behavior: 'smooth' });
+                  }}
+                  className="inline-flex w-full sm:w-auto items-center justify-center gap-2 rounded-full bg-[#E62B1E] px-7 py-3 text-sm font-semibold text-white shadow-[0_10px_30px_rgba(230,43,30,0.35)] transition-[background-color,transform] duration-200 hover:bg-[#ff3628] hover:-translate-y-0.5 cursor-pointer"
+                >
+                  <Pencil className="h-4 w-4" aria-hidden="true" />
+                  <span>Edit Application</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => handleGoogleSignIn(true)}
+                  disabled={authLoading}
+                  className="inline-flex w-full sm:w-auto items-center justify-center gap-2 rounded-full border border-white/15 bg-white/[0.04] px-6 py-3 text-sm font-medium text-gray-200 transition-colors hover:border-white/35 hover:text-white cursor-pointer"
+                >
+                  <RefreshCw className="h-4 w-4" aria-hidden="true" />
+                  <span>Switch account</span>
+                </button>
+              </div>
+            </motion.section>
+          )}
+
           {/* Application Form */}
-          {authReady && user && !submittedData && (
+          {authReady && user && !checkingStatus && (!existingApp || isEditing) && !submittedData && (
             <motion.div
               initial={{ opacity: 0, y: 18 }}
               animate={{ opacity: 1, y: 0 }}
               transition={{ duration: 0.5, ease: EASE }}
             >
+              {/* Editing Banner */}
+              {isEditing && existingApp && (
+                <div className="mb-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3 rounded-2xl border border-[#E62B1E]/35 bg-[#E62B1E]/10 px-5 py-3.5 text-sm text-red-100">
+                  <div className="flex items-center gap-2.5">
+                    <Pencil className="h-4 w-4 shrink-0 text-[#E62B1E]" aria-hidden="true" />
+                    <span>Editing your existing application. Saving will update your row in place.</span>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setIsEditing(false);
+                      setSubmitError('');
+                      setFieldErrors({});
+                    }}
+                    className="inline-flex shrink-0 items-center justify-center gap-1.5 rounded-full border border-white/15 bg-black/40 px-3.5 py-1.5 text-xs font-medium text-gray-200 hover:border-white/35 hover:text-white cursor-pointer"
+                  >
+                    <X className="h-3.5 w-3.5" aria-hidden="true" />
+                    <span>Cancel</span>
+                  </button>
+                </div>
+              )}
               {/* Verified Account Bar */}
               <div className="mb-6 flex flex-col sm:flex-row sm:items-center justify-between gap-4 rounded-2xl border border-emerald-500/25 bg-emerald-500/[0.08] px-5 py-4 backdrop-blur-md">
                 <div className="flex items-center gap-3 min-w-0">
@@ -1130,11 +1427,11 @@ export default function ApplyPage() {
                       {isSubmitting ? (
                         <>
                           <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
-                          <span>Submitting…</span>
+                          <span>{isEditing ? 'Saving…' : 'Submitting…'}</span>
                         </>
                       ) : (
                         <>
-                          <span>Submit Application</span>
+                          <span>{isEditing ? 'Save Changes' : 'Submit Application'}</span>
                           <ArrowRight className="h-4 w-4" aria-hidden="true" />
                         </>
                       )}

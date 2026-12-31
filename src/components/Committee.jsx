@@ -3,6 +3,7 @@ import { Link } from 'react-router-dom';
 import { motion, useScroll, useTransform } from 'framer-motion';
 import {
   ArrowRight,
+  CalendarClock,
   Mic,
   LayoutGrid,
   Megaphone,
@@ -182,20 +183,27 @@ export default function Committee() {
           transition={{ duration: 0.6, delay: 0.1, ease: EASE }}
           className="mt-12 flex flex-col items-center text-center"
         >
-          <Link
-            to="/apply"
-            className="group relative inline-flex items-center justify-center gap-2.5 overflow-hidden rounded-full bg-[#E62B1E] px-8 py-4 text-sm sm:text-base font-semibold tracking-wide text-white shadow-[0_12px_36px_rgba(230,43,30,0.35)] transition-[transform,background-color,box-shadow] duration-300 ease-[cubic-bezier(0.16,1,0.3,1)] hover:bg-[#ff3628] hover:-translate-y-0.5 hover:shadow-[0_18px_48px_rgba(230,43,30,0.5)] active:translate-y-0 active:scale-[0.98]"
-          >
-            <span
-              aria-hidden="true"
-              className="pointer-events-none absolute inset-0 -translate-x-full bg-gradient-to-r from-transparent via-white/20 to-transparent transition-transform duration-700 ease-[cubic-bezier(0.16,1,0.3,1)] group-hover:translate-x-full"
-            />
-            <span className="relative z-10">Apply for Core Committee</span>
-            <ArrowRight
-              className="relative z-10 h-4 w-4 sm:h-5 sm:w-5 transition-transform duration-300 group-hover:translate-x-1"
-              aria-hidden="true"
-            />
-          </Link>
+          <div className="flex flex-col sm:flex-row items-center justify-center gap-3.5">
+            <Link
+              to="/apply"
+              className="group relative inline-flex items-center justify-center gap-2.5 overflow-hidden rounded-full bg-[#E62B1E] px-8 py-4 text-sm sm:text-base font-semibold tracking-wide text-white shadow-[0_12px_36px_rgba(230,43,30,0.35)] transition-[transform,background-color,box-shadow] duration-300 ease-[cubic-bezier(0.16,1,0.3,1)] hover:bg-[#ff3628] hover:-translate-y-0.5 hover:shadow-[0_18px_48px_rgba(230,43,30,0.5)] active:translate-y-0 active:scale-[0.98]"
+            >
+              <span
+                aria-hidden="true"
+                className="pointer-events-none absolute inset-0 -translate-x-full bg-gradient-to-r from-transparent via-white/20 to-transparent transition-transform duration-700 ease-[cubic-bezier(0.16,1,0.3,1)] group-hover:translate-x-full"
+              />
+              <span className="relative z-10">Apply for Core Committee</span>
+              <ArrowRight
+                className="relative z-10 h-4 w-4 sm:h-5 sm:w-5 transition-transform duration-300 group-hover:translate-x-1"
+                aria-hidden="true"
+              />
+            </Link>
+
+            <span className="inline-flex items-center gap-2 rounded-full border border-white/15 bg-white/[0.04] px-5 py-3 text-xs sm:text-sm font-medium text-gray-200 backdrop-blur-md">
+              <CalendarClock className="h-4 w-4 text-[#E62B1E] shrink-0" aria-hidden="true" />
+              <span>Applications close 5th Jan</span>
+            </span>
+          </div>
 
           <p className="mt-5 max-w-2xl text-xs leading-relaxed text-gray-400/80">
             {COMPLIANCE_NOTE}
