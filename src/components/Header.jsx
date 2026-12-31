@@ -8,6 +8,7 @@ import {
   AnimatePresence,
 } from 'framer-motion';
 import { Menu, X } from 'lucide-react';
+import { Link } from 'react-router-dom';
 
 const TEDX_EVENT_URL = 'https://www.ted.com/tedx/events/72023';
 
@@ -232,6 +233,18 @@ export default function Header({ heroSlotRef, scrollY }) {
                 />
               </motion.a>
             ))}
+            <motion.div
+              initial={{ opacity: 0, y: -8 }}
+              animate={{ opacity: 1, y: 0 }}
+              transition={{ duration: 0.45, delay: 0.28, ease: [0.16, 1, 0.3, 1] }}
+            >
+              <Link
+                to="/apply"
+                className="inline-flex items-center rounded-full border border-[#E62B1E]/50 bg-[#E62B1E]/15 px-4 py-1.5 text-sm font-semibold text-white transition-[background-color,border-color,box-shadow] duration-200 hover:border-[#E62B1E] hover:bg-[#E62B1E] hover:shadow-[0_0_24px_rgba(230,43,30,0.4)]"
+              >
+                Apply Now
+              </Link>
+            </motion.div>
           </nav>
 
           <button
@@ -270,6 +283,20 @@ export default function Header({ heroSlotRef, scrollY }) {
                   {link.name}
                 </motion.a>
               ))}
+              <motion.div
+                initial={{ opacity: 0, x: -12 }}
+                animate={{ opacity: 1, x: 0 }}
+                transition={{ duration: 0.25, delay: 0.18, ease: [0.16, 1, 0.3, 1] }}
+                className="pt-2"
+              >
+                <Link
+                  to="/apply"
+                  onClick={() => setMobileMenuOpen(false)}
+                  className="inline-flex w-full items-center justify-center rounded-full bg-[#E62B1E] px-6 py-3 text-base font-semibold text-white shadow-[0_8px_24px_rgba(230,43,30,0.35)] hover:bg-[#ff3628] transition-colors"
+                >
+                  Apply Now
+                </Link>
+              </motion.div>
             </nav>
           </motion.div>
         )}

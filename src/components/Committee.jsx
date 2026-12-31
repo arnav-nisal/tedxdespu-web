@@ -1,115 +1,53 @@
-import { useRef, useState } from 'react';
-import { motion, AnimatePresence, useScroll, useTransform } from 'framer-motion';
+import { useRef } from 'react';
+import { Link } from 'react-router-dom';
+import { motion, useScroll, useTransform } from 'framer-motion';
+import {
+  ArrowRight,
+  Mic,
+  LayoutGrid,
+  Megaphone,
+  Video,
+  Wallet,
+  Users,
+} from 'lucide-react';
+import { ROLES, COMPLIANCE_NOTE } from '../data/roles.js';
 
 const EASE = [0.16, 1, 0.3, 1];
-const TAB_SPRING = { type: 'spring', stiffness: 400, damping: 32, mass: 0.7 };
 const HEADING_VIEWPORT = { once: true, amount: 0.2 };
 const HEADING_INITIAL = { opacity: 0, y: 22 };
 const HEADING_VIEW = { opacity: 1, y: 0 };
-const PANEL_INITIAL = { opacity: 0, y: 14, scale: 0.985 };
-const PANEL_ANIMATE = { opacity: 1, y: 0, scale: 1 };
-const PANEL_EXIT = { opacity: 0, y: -12, scale: 0.985 };
-const PANEL_TRANSITION = { duration: 0.26, ease: EASE };
-const LIST_ITEM_INITIAL = { opacity: 0, x: -8 };
-const LIST_ITEM_ANIMATE = { opacity: 1, x: 0 };
-const INDICATOR_RADIUS = { borderRadius: 16 };
+const CARD_INITIAL = { opacity: 0, y: 24, scale: 0.97 };
+const CARD_VIEW = { opacity: 1, y: 0, scale: 1 };
+const CARD_VIEWPORT = { once: true, amount: 0.15 };
 
-const DEPARTMENTS = [
-  {
-    id: 'curation',
-    name: 'Curation',
-    mission: 'To source, shape, and refine the ideas that will define our stage.',
-    responsibilities: [
-      'Scouting and selecting diverse, impactful speakers',
-      'Helping speakers structure and rehearse their talks',
-      "Ensuring alignment with TED's content guidelines",
-    ],
-    skills: ['Critical thinking', 'Strong communication', 'Storytelling', 'Research'],
-  },
-  {
-    id: 'event',
-    name: 'Event Management',
-    mission: 'To orchestrate a seamless and unforgettable event day experience.',
-    responsibilities: [
-      'Coordinating venue logistics, seating, and stage setup',
-      'Managing event flow, scheduling, and timekeeping',
-      'Overseeing volunteers and managing on-ground operations',
-    ],
-    skills: ['Leadership', 'Crisis management', 'Organization', 'Attention to detail'],
-  },
-  {
-    id: 'finance',
-    name: 'Finance & Sponsorship',
-    mission: 'To secure the resources needed to bring our vision to life.',
-    responsibilities: [
-      'Pitching to and securing corporate and local sponsors',
-      'Managing the event budget and financial planning',
-      'Handling ticketing and revenue streams',
-    ],
-    skills: ['Negotiation', 'Financial planning', 'Networking', 'Persuasion'],
-  },
-  {
-    id: 'content',
-    name: 'Content & Copywriting',
-    mission: 'To craft the voice and narrative of TEDxDESPU across all channels.',
-    responsibilities: [
-      'Writing compelling copy for website, social media, and emails',
-      'Drafting speaker bios and event brochures',
-      'Ensuring a consistent and engaging brand voice',
-    ],
-    skills: ['Creative writing', 'Editing', 'Brand voice understanding', 'SEO basics'],
-  },
-  {
-    id: 'social',
-    name: 'Social Media & Marketing',
-    mission: 'To build a vibrant digital community and drive event attendance.',
-    responsibilities: [
-      'Developing and executing digital marketing campaigns',
-      'Managing social media accounts (Instagram, LinkedIn, etc.)',
-      'Analyzing engagement and optimizing reach',
-    ],
-    skills: ['Digital marketing', 'Social media strategy', 'Analytics', 'Community building'],
-  },
-  {
-    id: 'design',
-    name: 'Design & Production',
-    mission: 'To create the visual identity and capture the essence of the event.',
-    responsibilities: [
-      'Designing graphics, banners, and promotional materials',
-      'Handling photography and videography before and during the event',
-      'Managing audio/visual technical requirements on event day',
-    ],
-    skills: ['Graphic design (Figma/Adobe)', 'Video editing', 'Photography', 'A/V knowledge'],
-  },
-  {
-    id: 'hospitality',
-    name: 'Hospitality & Guest Experience',
-    mission: 'To ensure every speaker, sponsor, and attendee feels welcomed and valued.',
-    responsibilities: [
-      'Managing guest check-ins, networking zones, and catering',
-      'Providing dedicated support and liaison for speakers and VIPs',
-      'Creating engaging off-stage experiences and activities',
-    ],
-    skills: ['Empathy', 'Customer service', 'Interpersonal skills', 'Problem-solving'],
-  },
+const ROLE_ICONS = {
+  curation: Mic,
+  operations: LayoutGrid,
+  comms: Megaphone,
+  production: Video,
+  finance: Wallet,
+};
+
+const PROCESS_STEPS = [
+  { step: '01', title: 'Online Application', detail: 'Verify with @despu.edu.in' },
+  { step: '02', title: 'Shortlisting', detail: 'Reviewed by the organizers' },
+  { step: '03', title: 'Campus Interview', detail: 'In-person conversation' },
 ];
 
 export default function Committee() {
-  const [activeTab, setActiveTab] = useState(DEPARTMENTS[0].id);
-  const activeDept = DEPARTMENTS.find((dept) => dept.id === activeTab);
   const sectionRef = useRef(null);
   const { scrollYProgress } = useScroll({
     target: sectionRef,
     offset: ['start end', 'end start'],
   });
-  const orbY = useTransform(scrollYProgress, [0, 1], [-60, 60]);
+  const orbY = useTransform(scrollYProgress, [0, 1], [-50, 50]);
 
   return (
     <section
       ref={sectionRef}
       id="committee"
       style={{ contain: 'layout style' }}
-      className="relative bg-[#050505] px-6 py-16 md:py-32 overflow-x-clip"
+      className="relative scroll-mt-4 bg-[#050505] px-6 pt-20 pb-20 md:pt-24 md:pb-28 overflow-x-clip"
     >
       <motion.div
         aria-hidden="true"
@@ -126,147 +64,143 @@ export default function Committee() {
             transition={{ duration: 0.6, ease: EASE }}
             className="text-sm font-semibold tracking-[0.25em] text-[#E62B1E] uppercase"
           >
-            Join The Team
+            Join the Team
           </motion.h2>
           <motion.p
             initial={HEADING_INITIAL}
             whileInView={HEADING_VIEW}
             viewport={HEADING_VIEWPORT}
             transition={{ duration: 0.6, delay: 0.08, ease: EASE }}
-            className="mt-6 text-3xl font-bold text-white sm:text-4xl"
+            className="mt-3 sm:mt-4 text-3xl font-bold text-white sm:text-4xl"
           >
-            Organizing Committee Roles
+            Department Head Recruitment
           </motion.p>
           <motion.p
             initial={HEADING_INITIAL}
             whileInView={HEADING_VIEW}
             viewport={HEADING_VIEWPORT}
-            transition={{ duration: 0.6, delay: 0.16, ease: EASE }}
-            className="mx-auto mt-4 max-w-xl text-base text-gray-400"
+            transition={{ duration: 0.6, delay: 0.14, ease: EASE }}
+            className="mx-auto mt-3.5 max-w-2xl text-sm sm:text-base leading-relaxed text-gray-400"
           >
-            Select a department below to learn more about the responsibilities and skills we&apos;re looking for.
+            We are recruiting five Department Heads to lead the inaugural TEDxDESPU Core Committee and build the event from the ground up.
           </motion.p>
         </div>
 
-        <div className="mt-12 md:mt-16 flex flex-col lg:flex-row gap-6 lg:gap-10">
-          <div className="relative w-full lg:w-1/3">
-            <div
-              role="tablist"
-              aria-label="Organizing committee departments"
-              className="flex flex-row lg:flex-col gap-2 overflow-x-auto lg:overflow-x-visible pb-4 lg:pb-0 snap-x [&::-webkit-scrollbar]:hidden [-ms-overflow-style:none] [scrollbar-width:none] touch-pan-x"
+        {/* Clean editorial 3-step selection timeline */}
+        <motion.ol
+          initial={HEADING_INITIAL}
+          whileInView={HEADING_VIEW}
+          viewport={HEADING_VIEWPORT}
+          transition={{ duration: 0.6, delay: 0.18, ease: EASE }}
+          aria-label="Selection process"
+          className="mx-auto mt-10 grid max-w-3xl grid-cols-1 gap-4 sm:grid-cols-3 sm:gap-0 border-y border-white/[0.08] py-5"
+        >
+          {PROCESS_STEPS.map((item, index) => (
+            <li
+              key={item.step}
+              className={`flex items-center gap-3.5 sm:flex-col sm:items-center sm:text-center sm:gap-1.5 sm:px-4 ${
+                index > 0 ? 'sm:border-l sm:border-white/[0.08]' : ''
+              }`}
             >
-              {DEPARTMENTS.map((dept) => {
-                const isActive = activeTab === dept.id;
-                return (
-                  <button
-                    key={dept.id}
-                    type="button"
-                    role="tab"
-                    id={`tab-${dept.id}`}
-                    aria-selected={isActive}
-                    aria-controls={`panel-${dept.id}`}
-                    onClick={() => setActiveTab(dept.id)}
-                    className={`relative flex-shrink-0 snap-start text-left px-5 py-3.5 md:py-4 rounded-2xl transition-[background-color,border-color,box-shadow,transform] duration-200 ease-[cubic-bezier(0.16,1,0.3,1)] active:scale-95 ${
-                      isActive
-                        ? 'bg-white/10 border border-white/20 shadow-[0_8px_32px_rgba(0,0,0,0.3)]'
-                        : 'bg-transparent border border-transparent hover:bg-white/5 hover:border-white/10'
-                    }`}
-                  >
-                    {isActive && (
-                      <motion.div
-                        layoutId="activeTabIndicator"
-                        style={INDICATOR_RADIUS}
-                        className="absolute inset-0 border border-[#E62B1E]/30 bg-[#E62B1E]/10 shadow-[inset_0_1px_1px_rgba(255,255,255,0.1)]"
-                        initial={false}
-                        transition={TAB_SPRING}
-                      />
-                    )}
-                    <span
-                      className={`relative z-10 text-sm md:text-base font-medium transition-colors duration-200 whitespace-nowrap lg:whitespace-normal ${
-                        isActive ? 'text-white' : 'text-gray-400 hover:text-gray-300'
-                      }`}
-                    >
-                      {dept.name}
-                    </span>
-                  </button>
-                );
-              })}
-            </div>
-          </div>
+              <span className="font-mono text-xs font-semibold tracking-widest text-[#E62B1E] shrink-0">
+                {item.step}
+              </span>
+              <div className="min-w-0">
+                <p className="text-sm font-semibold text-white leading-tight">
+                  {item.title}
+                </p>
+                <p className="mt-0.5 text-xs text-gray-500">{item.detail}</p>
+              </div>
+            </li>
+          ))}
+        </motion.ol>
 
-          <div
-            style={{ contain: 'layout style' }}
-            className="w-full lg:w-2/3 min-h-[400px]"
-          >
-            <AnimatePresence mode="wait">
-              {activeDept && (
-                <motion.div
-                  key={activeDept.id}
-                  id={`panel-${activeDept.id}`}
-                  role="tabpanel"
-                  aria-labelledby={`tab-${activeDept.id}`}
-                  initial={PANEL_INITIAL}
-                  animate={PANEL_ANIMATE}
-                  exit={PANEL_EXIT}
-                  transition={PANEL_TRANSITION}
-                  className="rounded-3xl border border-white/10 bg-white/5 backdrop-blur-md p-8 sm:p-10 shadow-[0_16px_40px_0_rgba(0,0,0,0.4),inset_0_1px_0_rgba(255,255,255,0.05)]"
-                >
-                  <h3 className="text-2xl font-bold text-white mb-2">{activeDept.name}</h3>
-                  <p className="text-lg text-[#E62B1E] font-medium mb-6">{activeDept.mission}</p>
-                  <motion.div
-                    aria-hidden="true"
-                    initial={{ scaleX: 0, opacity: 0 }}
-                    animate={{ scaleX: 1, opacity: 1 }}
-                    transition={{ duration: 0.45, ease: EASE }}
-                    className="h-px w-full origin-left bg-gradient-to-r from-[#E62B1E]/50 via-white/10 to-transparent mb-8"
-                  />
+        {/* 5-card grid: rock-solid 3+2 centered on desktop, 2+2+1 centered on tablet, stacked on mobile */}
+        <div className="mt-10 md:mt-12 grid grid-cols-1 gap-5 sm:grid-cols-2 sm:gap-6 lg:grid-cols-6">
+          {ROLES.map((role, index) => {
+            const Icon = ROLE_ICONS[role.slug] || Users;
+            const spanClass =
+              index === 3
+                ? 'lg:col-span-2 lg:col-start-2'
+                : index === 4
+                  ? 'sm:col-span-2 sm:mx-auto sm:w-[calc(50%-0.75rem)] lg:col-span-2 lg:col-start-4 lg:mx-0 lg:w-auto'
+                  : 'lg:col-span-2';
+            return (
+              <motion.article
+                key={role.slug}
+                initial={CARD_INITIAL}
+                whileInView={CARD_VIEW}
+                viewport={CARD_VIEWPORT}
+                transition={{ duration: 0.5, delay: index * 0.05, ease: EASE }}
+                whileHover={{ y: -5 }}
+                className={`group relative flex flex-col overflow-hidden rounded-3xl border border-white/10 bg-white/[0.04] p-7 backdrop-blur-md shadow-[0_8px_32px_0_rgba(0,0,0,0.35),inset_0_1px_0_rgba(255,255,255,0.06)] transition-[border-color,background-color,box-shadow] duration-300 ease-[cubic-bezier(0.16,1,0.3,1)] hover:border-[#E62B1E]/45 hover:bg-white/[0.07] hover:shadow-[0_18px_48px_0_rgba(230,43,30,0.18),inset_0_1px_0_rgba(255,255,255,0.12)] ${spanClass}`}
+              >
+                <span
+                  aria-hidden="true"
+                  className="pointer-events-none absolute inset-x-0 top-0 h-[1.5px] origin-center scale-x-0 bg-gradient-to-r from-transparent via-[#E62B1E] to-transparent transition-transform duration-500 ease-[cubic-bezier(0.16,1,0.3,1)] group-hover:scale-x-100"
+                />
 
-                  <div className="grid sm:grid-cols-2 gap-10">
-                    <div>
-                      <h4 className="text-sm font-semibold tracking-widest text-gray-500 uppercase mb-4">
-                        Key Responsibilities
-                      </h4>
-                      <ul className="space-y-3">
-                        {activeDept.responsibilities.map((item, index) => (
-                          <motion.li
-                            key={item}
-                            initial={LIST_ITEM_INITIAL}
-                            animate={LIST_ITEM_ANIMATE}
-                            transition={{ duration: 0.3, delay: 0.06 + index * 0.05, ease: EASE }}
-                            className="flex items-start gap-3 text-gray-300 transition-transform duration-200 hover:translate-x-1"
-                          >
-                            <span className="mt-1.5 h-1.5 w-1.5 shrink-0 rounded-full bg-[#E62B1E]" aria-hidden="true" />
-                            <span className="text-sm leading-relaxed">{item}</span>
-                          </motion.li>
-                        ))}
-                      </ul>
-                    </div>
-
-                    <div>
-                      <h4 className="text-sm font-semibold tracking-widest text-gray-500 uppercase mb-4">
-                        Ideal Skills
-                      </h4>
-                      <ul className="space-y-3">
-                        {activeDept.skills.map((item, index) => (
-                          <motion.li
-                            key={item}
-                            initial={LIST_ITEM_INITIAL}
-                            animate={LIST_ITEM_ANIMATE}
-                            transition={{ duration: 0.3, delay: 0.1 + index * 0.05, ease: EASE }}
-                            className="flex items-start gap-3 text-gray-300 transition-transform duration-200 hover:translate-x-1"
-                          >
-                            <span className="mt-1.5 h-1.5 w-1.5 shrink-0 rounded-full bg-white/40" aria-hidden="true" />
-                            <span className="text-sm leading-relaxed">{item}</span>
-                          </motion.li>
-                        ))}
-                      </ul>
-                    </div>
+                <div className="flex items-start justify-between gap-4">
+                  <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl bg-[#E62B1E]/10 text-[#E62B1E] transition-[transform,background-color,box-shadow] duration-300 ease-[cubic-bezier(0.16,1,0.3,1)] group-hover:scale-105 group-hover:bg-[#E62B1E]/20 group-hover:shadow-[0_0_24px_rgba(230,43,30,0.35)]">
+                    <Icon className="h-5 w-5" aria-hidden="true" />
                   </div>
-                </motion.div>
-              )}
-            </AnimatePresence>
-          </div>
+                  <span className="inline-flex items-center gap-1.5 rounded-full border border-white/10 bg-white/[0.03] px-3 py-1 text-[11px] font-medium text-gray-300 whitespace-nowrap">
+                    <Users className="h-3 w-3 text-[#E62B1E]" aria-hidden="true" />
+                    {role.teamSize}
+                  </span>
+                </div>
+
+                <h3 className="mt-5 text-lg font-bold leading-snug text-white">
+                  {role.title}
+                </h3>
+
+                <p className="mt-2.5 flex-1 text-sm leading-relaxed text-gray-400 group-hover:text-gray-200 transition-colors duration-300">
+                  {role.description}
+                </p>
+
+                <div className="mt-6 pt-4 border-t border-white/[0.07]">
+                  <Link
+                    to={`/apply?role=${role.slug}`}
+                    className="inline-flex items-center gap-2 text-sm font-medium text-gray-300 hover:text-[#E62B1E] transition-colors duration-200 focus:outline-none focus-visible:text-[#E62B1E]"
+                  >
+                    <span>Apply for this role</span>
+                    <ArrowRight
+                      className="h-4 w-4 transition-transform duration-200 group-hover:translate-x-1"
+                      aria-hidden="true"
+                    />
+                  </Link>
+                </div>
+              </motion.article>
+            );
+          })}
         </div>
+
+        <motion.div
+          initial={HEADING_INITIAL}
+          whileInView={HEADING_VIEW}
+          viewport={HEADING_VIEWPORT}
+          transition={{ duration: 0.6, delay: 0.1, ease: EASE }}
+          className="mt-12 flex flex-col items-center text-center"
+        >
+          <Link
+            to="/apply"
+            className="group relative inline-flex items-center justify-center gap-2.5 overflow-hidden rounded-full bg-[#E62B1E] px-8 py-4 text-sm sm:text-base font-semibold tracking-wide text-white shadow-[0_12px_36px_rgba(230,43,30,0.35)] transition-[transform,background-color,box-shadow] duration-300 ease-[cubic-bezier(0.16,1,0.3,1)] hover:bg-[#ff3628] hover:-translate-y-0.5 hover:shadow-[0_18px_48px_rgba(230,43,30,0.5)] active:translate-y-0 active:scale-[0.98]"
+          >
+            <span
+              aria-hidden="true"
+              className="pointer-events-none absolute inset-0 -translate-x-full bg-gradient-to-r from-transparent via-white/20 to-transparent transition-transform duration-700 ease-[cubic-bezier(0.16,1,0.3,1)] group-hover:translate-x-full"
+            />
+            <span className="relative z-10">Apply for Core Committee</span>
+            <ArrowRight
+              className="relative z-10 h-4 w-4 sm:h-5 sm:w-5 transition-transform duration-300 group-hover:translate-x-1"
+              aria-hidden="true"
+            />
+          </Link>
+
+          <p className="mt-5 max-w-2xl text-xs leading-relaxed text-gray-400/80">
+            {COMPLIANCE_NOTE}
+          </p>
+        </motion.div>
       </div>
     </section>
   );

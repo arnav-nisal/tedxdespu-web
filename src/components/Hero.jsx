@@ -24,6 +24,17 @@ export default function Hero({ heroSlotRef, scrollY }) {
   const glowY = useTransform(scrollY, [0, 500], [0, 90]);
   const glowScale = useTransform(scrollY, [0, 500], [1, 1.18]);
 
+  const handleJoinClick = (e) => {
+    const target = document.getElementById('committee');
+    if (target) {
+      e.preventDefault();
+      const headerOffset = 20;
+      const top =
+        target.getBoundingClientRect().top + window.scrollY - headerOffset;
+      window.scrollTo({ top, behavior: 'smooth' });
+    }
+  };
+
   return (
     <section
       id="hero"
@@ -90,6 +101,7 @@ export default function Hero({ heroSlotRef, scrollY }) {
             whileHover={CTA_HOVER}
             whileTap={CTA_TAP}
             href="#committee"
+            onClick={handleJoinClick}
             className="group relative mt-2 inline-flex items-center justify-center gap-2.5 overflow-hidden rounded-full bg-white/[0.06] backdrop-blur-md border border-white/15 px-8 py-3.5 text-sm font-semibold tracking-wide text-white shadow-[0_8px_32px_0_rgba(0,0,0,0.45),inset_0_1px_0_rgba(255,255,255,0.12)] transition-[border-color,background-color,box-shadow] duration-300 ease-[cubic-bezier(0.16,1,0.3,1)] hover:border-[#E62B1E]/60 hover:bg-white/10 hover:shadow-[0_16px_48px_0_rgba(230,43,30,0.28),inset_0_1px_0_rgba(255,255,255,0.2)] sm:text-base"
           >
             <span
@@ -99,6 +111,15 @@ export default function Hero({ heroSlotRef, scrollY }) {
             <span className="relative z-10">Join the Team</span>
             <ArrowRight className="relative z-10 h-4 w-4 sm:h-5 sm:w-5 text-[#E62B1E] transition-transform duration-300 ease-[cubic-bezier(0.16,1,0.3,1)] group-hover:translate-x-1" />
           </motion.a>
+
+          <motion.p
+            initial={{ opacity: 0, y: 10 }}
+            animate={{ opacity: 1, y: 0 }}
+            transition={{ duration: 0.7, delay: 0.36, ease: EASE }}
+            className="text-[11px] font-medium tracking-[0.2em] text-gray-500 uppercase"
+          >
+            Recruiting Core Committee Department Heads
+          </motion.p>
         </motion.div>
       </div>
 
